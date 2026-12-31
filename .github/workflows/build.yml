@@ -1,0 +1,59 @@
+name: Compilar Ford
+on: [push, workflow_dispatch]
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q ford.zip && cp -r ford/. .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Montar projeto Android
+        run: |
+          git clone --depth 1 -b release-3.4.16 https://github.com/libsdl-org/SDL.git SDL
+          cp -r SDL/android-project android
+          cp platform/android/CMakeLists.txt android/app/jni/CMakeLists.txt
+          sed -i "/minSdkVersion/a\        applicationId 'dev.fordengine.app'" android/app/build.gradle
+          sed -i 's/>Game</>Ford</' android/app/src/main/res/values/strings.xml
+      - name: Compilar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug -PBUILD_WITH_CMAKE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ford-android
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q ford.zip && cp -r ford/. .
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ford-linux
+          path: build/ford
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q ford.zip && cp -r ford/. .
+      - run: cmake -B build
+      - run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ford-windows
+          path: build/Release/ford.exe
